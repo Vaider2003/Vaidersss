@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Орбитальный перехват — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #0f1117);
+      --sec-bg: var(--tg-theme-secondary-bg-color, #181b24);
+      --text: var(--tg-theme-text-color, #f4f6fb);
+      --hint: var(--tg-theme-hint-color, #959db0);
+      --accent: var(--tg-theme-button-color, #5c7cfa);
+      --accent-text: var(--tg-theme-button-text-color, #ffffff);
+      --border: rgba(255, 255, 255, 0.09);
+      --success: #22c55e;
+      --gold: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--sec-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 16px;
+    }
+
+    .player-info {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .player-sub {
+      font-size: 12px;
+      color: var(--hint);
+    }
+
+    .best-badge {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat-card {
+      background: var(--sec-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--hint);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .stat-value {
+      margin-top: 4px;
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .arena-card {
+      background: var(--sec-bg);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    canvas {
+      width: 300px;
+      height: 300px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    .feedback {
+      min-height: 24px;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--hint);
+    }
+
+    .feedback.hit {
+      color: var(--success);
+    }
+
+    .feedback.crit {
+      color: #fbbf24;
+    }
+
+    .feedback.miss {
+      color: var(--danger);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+    }
+
+    button {
+      flex: 1;
+      padding: 14px 18px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--accent);
+      color: var(--accent-text);
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button.secondary {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+
+    .gameover-box {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+      display: none;
+    }
+
+    .gameover-box.visible {
+      display: block;
+    }
+
+    .gameover-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .gameover-desc {
+      font-size: 13px;
+      color: var(--hint);
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <div id="playerName" class="player-info">Игрок</div>
+        <div class="player-sub">Попадайте по активному сектору</div>
+      </div>
+      <div id="bestScoreBadge" class="best-badge">Рекорд: 0</div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Очки</div>
+        <div id="scoreVal" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Серия</div>
+        <div id="comboVal" class="stat-value">x1</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Время</div>
+        <div id="timeVal" class="stat-value">30.0s</div>
+      </div>
+    </div>
+
+    <div class="arena-card">
+      <canvas id="gameCanvas" width="300" height="300"></canvas>
+      <div id="feedbackMsg" class="feedback">Нажмите «Старт» или кликните по кольцу</div>
+
+      <div id="gameoverBox" class="gameover-box">
+        <div id="gameoverTitle" class="gameover-title">Раунд завершён!</div>
+        <div id="gameoverDesc" class="gameover-desc">Ваш результат сохранён.</div>
+        <div class="controls">
+          <button class="secondary" onclick="shareResult()">Отправить в чат</button>
+          <button onclick="startGame()">Сыграть ещё</button>
+        </div>
+      </div>
+
+      <div id="startControls" class="controls">
+        <button id="actionBtn" onclick="handleMainAction()">Начать игру</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    const tgUser = tg?.initDataUnsafe?.user;
+    const displayName = tgUser
+      ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ")
+      : "Игрок";
+    document.getElementById("playerName").textContent = displayName;
+
+    const STORAGE_KEY = "orbit_intercept_best_score";
+    let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10) || 0;
+    const bestBadge = document.getElementById("bestScoreBadge");
+    const scoreEl = document.getElementById("scoreVal");
+    const comboEl = document.getElementById("comboVal");
+    const timeEl = document.getElementById("timeVal");
+    const feedbackEl = document.getElementById("feedbackMsg");
+    const actionBtn = document.getElementById("actionBtn");
+    const gameoverBox = document.getElementById("gameoverBox");
+    const startControls = document.getElementById("startControls");
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const ROUND_DURATION = 30.0;
+    const TWO_PI = Math.PI * 2;
+
+    let state = "idle"; // "idle" | "playing" | "gameover"
+    let score = 0;
+    let streak = 0;
+    let timeLeft = ROUND_DURATION;
+    let lastTimestamp = 0;
+    let rafId = null;
+
+    let markerAngle = 0;
+    let angularSpeed = 2.1; // рад/сек
+    let direction = 1;
+    let targetStart = 0;
+    let targetSize = 0.65; // радианы (~37 град)
+
+    function updateBestBadge() {
+      bestBadge.textContent = `Рекорд: ${bestScore}`;
+    }
+
+    function getMultiplier() {
+      return 1 + Math.floor(streak / 3);
+    }
+
+    function updateStatsUI() {
+      scoreEl.textContent = String(score);
+      comboEl.textContent = `x${getMultiplier()}`;
+      timeEl.textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+    }
+
+    function setFeedback(text, kind = "") {
+      feedbackEl.textContent = text;
+      feedbackEl.className = `feedback ${kind}`.trim();
+    }
+
+    function spawnNewTarget() {
+      const difficultyBoost = Math.min(2.4, score / 1500);
+      angularSpeed = (2.15 + difficultyBoost) * (Math.random() > 0.35 ? 1 : -1);
+      direction = angularSpeed >= 0 ? 1 : -1;
+      targetSize = Math.max(0.38, 0.72 - score / 4500);
+
+      // Ставим цель на расстоянии от текущего маркера, чтобы игрок успел среагировать
+      const offset = 1.1 + Math.random() * 3.6;
+      targetStart = normalizeAngle(markerAngle + direction * offset);
+    }
+
+    function normalizeAngle(a) {
+      let res = a % TWO_PI;
+      if (res < 0) res += TWO_PI;
+      return res;
+    }
+
+    function isAngleInArc(angle, start, size) {
+      const a = normalizeAngle(angle);
+      const s = normalizeAngle(start);
+      const end = s + size;
+      if (end <= TWO_PI) {
+        return a >= s && a <= end;
+      }
+      return a >= s || a <= (end - TWO_PI);
+    }
+
+    function distanceToArcCenter(angle, start, size) {
+      const center = normalizeAngle(start + size / 2);
+      const diff = Math.abs(normalizeAngle(angle) - center);
+      return Math.min(diff, TWO_PI - diff);
+    }
+
+    function startGame() {
+      score = 0;
+      streak = 0;
+      timeLeft = ROUND_DURATION;
+      markerAngle = 0;
+      state = "playing";
+
+      gameoverBox.classList.remove("visible");
+      startControls.style.display = "flex";
+      actionBtn.textContent = "ПЕРЕХВАТИТЬ!";
+
+      spawnNewTarget();
+      updateStatsUI();
+      setFeedback("Ловите маркер в зелёном секторе!", "");
+
+      if (tg?.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+
+      lastTimestamp = performance.now();
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function handleMainAction() {
+      if (state === "idle" || state === "gameover") {
+        startGame();
+      } else if (state === "playing") {
+        attemptCatch();
+      }
+    }
+
+    function attemptCatch() {
+      if (state !== "playing") return;
+
+      if (isAngleInArc(markerAngle, targetStart, targetSize)) {
+        streak += 1;
+        const mult = getMultiplier();
+        const dist = distanceToArcCenter(markerAngle, targetStart, targetSize);
+        const isCrit = dist <= targetSize * 0.18;
+        const points = (isCrit ? 150 : 100) * mult;
+
+        score += points;
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem(STORAGE_KEY, String(bestScore));
+          updateBestBadge();
+        }
+
+        updateStatsUI();
+        if (isCrit) {
+          setFeedback(`ИДЕАЛЬНО! +${points} (серия ${streak})`, "crit");
+          tg?.HapticFeedback?.notificationOccurred("success");
+        } else {
+          setFeedback(`Попадание! +${points} (серия ${streak})`, "hit");
+          tg?.HapticFeedback?.impactOccurred("light");
+        }
+        spawnNewTarget();
+      } else {
+        streak = 0;
+        score = Math.max(0, score - 50);
+        updateStatsUI();
+        setFeedback("Мимо! Сброс серии (-50)", "miss");
+        tg?.HapticFeedback?.notificationOccurred("error");
+      }
+    }
+
+    function finishGame() {
+      state = "gameover";
+      cancelAnimationFrame(rafId);
+      timeLeft = 0;
+      updateStatsUI();
+
+      startControls.style.display = "none";
+      gameoverBox.classList.add("visible");
+
+      const isNewRecord = score > 0 && score >= bestScore;
+      document.getElementById("gameoverTitle").textContent = isNewRecord
+        ? "Новый рекорд!"
+        : "Время вышло!";
+      document.getElementById("gameoverDesc").textContent =
+        `Итоговый счёт: ${score} очков · Лучший результат: ${bestScore}`;
+
+      setFeedback("Раунд окончен", "");
+      tg?.HapticFeedback?.notificationOccurred("warning");
+    }
+
+    function shareResult() {
+      const text = `⚡ Орбитальный перехват: я набрал ${score} очков (рекорд: ${bestScore})!`;
+      if (tg?.sendData) {
+        tg.sendData(JSON.stringify({
+          game: "orbit_intercept",
+          score,
+          best_score: bestScore
+        }));
+      }
+      if (navigator.share) {
+        navigator.share({ text }).catch(() => {});
+      } else if (tg?.showAlert) {
+        tg.showAlert(text);
+      }
+    }
+
+    function drawScene() {
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const radius = 108;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Внешнее кольцо орбиты
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, TWO_PI);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 18;
+      ctx.stroke();
+
+      // Активный целевой сектор
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, targetStart, targetStart + targetSize);
+      ctx.strokeStyle = "#22c55e";
+      ctx.lineWidth = 18;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // Центральная зона с текущим счётом
+      ctx.beginPath();
+      ctx.arc(cx, cy, 62, 0, TWO_PI);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+      ctx.fill();
+
+      ctx.fillStyle = "#f4f6fb";
+      ctx.font = "800 28px -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(score), cx, cy - 6);
+
+      ctx.fillStyle = "#959db0";
+      ctx.font = "600 12px -apple-system, sans-serif";
+      ctx.fillText(`МНОЖИТЕЛЬ x${getMultiplier()}`, cx, cy + 20);
+
+      // Движущийся маркер
+      const mx = cx + Math.cos(markerAngle) * radius;
+      const my = cy + Math.sin(markerAngle) * radius;
+
+      ctx.beginPath();
+      ctx.arc(mx, my, 13, 0, TWO_PI);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#0f1117";
+      ctx.stroke();
+    }
+
+    function loop(now) {
+      if (state !== "playing") return;
+      const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+      lastTimestamp = now;
+
+      timeLeft -= dt;
+      markerAngle = normalizeAngle(markerAngle + angularSpeed * dt);
+
+      if (timeLeft <= 0) {
+        drawScene();
+        finishGame();
+        return;
+      }
+
+      updateStatsUI();
+      drawScene();
+      rafId = requestAnimationFrame(loop);
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (state === "playing") {
+        attemptCatch();
+      } else {
+        startGame();
+      }
+    });
+
+    updateBestBadge();
+    updateStatsUI();
+    targetStart = 0.4;
+    drawScene();
+  </script>
+</body>
+</html>
